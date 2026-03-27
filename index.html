@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ReactorSim Edu - Advanced</title>
+<style>
+    :root {
+        --panel-bg: #d2b48c; 
+        --panel-border-light: #f5deb3;
+        --panel-border-dark: #8b7355;
+        --display-bg: #0a0a0a;
+        --display-text: #ff1111;
+        --annunciator-off: #331111;
+        --annunciator-off-text: #551111;
+        --annunciator-on: #ff3333;
+        --annunciator-on-text: #ffffff;
+    }
+    body { background-color: #222; color: #eee; font-family: 'Segoe UI', sans-serif; margin: 0; padding: 20px; }
+    h1, h2, h3 { margin: 0 0 10px 0; text-align: center; color: #fff; }
+    
+    #top-bar { display: flex; justify-content: space-between; background: #333; padding: 10px; border-radius: 5px; margin-bottom: 20px; align-items: center; }
+    .top-btn { padding: 10px 20px; font-weight: bold; cursor: pointer; }
+    #control-room { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; }
+    
+    .panel {
+        background-color: var(--panel-bg); color: #000; padding: 15px;
+        border-style: solid; border-width: 4px;
+        border-color: var(--panel-border-light) var(--panel-border-dark) var(--panel-border-dark) var(--panel-border-light);
+        box-shadow: 2px 2px 10px rgba(0,0,0,0.5); border-radius: 2px;
+    }
+    .panel-title { font-size: 1.1em; font-weight: bold; text-align: center; margin-bottom: 10px; border-bottom: 2px solid var(--panel-border-dark); padding-bottom: 5px; }
+    
+    .instrument-group { margin-bottom: 15px; background: rgba(0,0,0,0.05); padding: 5px; border-radius: 3px; }
+    .label { font-size: 0.8em; font-weight: bold; text-transform: uppercase; margin-bottom: 3px; display: block; }
+    .display {
+        background-color: var(--display-bg); color: var(--display-text);
+        font-family: 'Courier New', Courier, monospace; font-size: 1.5em; font-weight: bold;
+        padding: 5px 10px; text-align: right; border: 2px inset #444; border-radius: 3px;
+        text-shadow: 0 0 5px rgba(255,0,0,0.5);
+    }
+    
+    button { background: #ccc; border: 3px outset #eee; padding: 5px 10px; cursor: pointer; font-weight: bold; margin: 2px; }
+    button:active { border-style: inset; background: #bbb; }
+    button:disabled { background: #666; border-color: #555; color: #aaa; cursor: not-allowed; }
+    input[type=range] { width: 100%; cursor: pointer; }
+    
+    .annunciator-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 10px; }
+    .annunciator {
+        background-color: var(--annunciator-off); color: var(--annunciator-off-text);
+        padding: 8px 5px; text-align: center; font-size: 0.7em; font-weight: bold; text-transform: uppercase;
+        border: 2px solid #111; border-radius: 3px;
+        transition: background-color 0.8s ease, color 0.8s ease, box-shadow 0.8s ease; 
+    }
+    .annunciator.on { background-color: var(--annunciator-on); color: var(--annunciator-on-text); box-shadow: inset 0 0 10px rgba(255,255,255,0.5), 0 0 8px red; }
+    @keyframes flashAnim { 0% { opacity: 1; } 50% { opacity: 0.6; } 100% { opacity: 1; } }
+    .annunciator.flash { animation: flashAnim 0.8s infinite; background-color: var(--annunciator-on); color: var(--annunciator-on-text); }
+    
+    .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 100; justify-content: center; align-items: center; }
+    .modal-content { background: #333; padding: 20px; border-radius: 8px; width: 80%; max-width: 800px; color: #fff; max-height: 90vh; overflow-y: auto; }
+    .close-btn { float: right; cursor: pointer; font-size: 1.5em; font-weight: bold; color: #aaa; }
+    .close-btn:hover { color: #fff; }
+    canvas.graph-canvas { background: #111; width: 100%; height: 300px; border: 1px solid #555; }
+    
+    .shop-item { display: flex; justify-content: space-between; background: #444; padding: 10px; margin-bottom: 10px; border-radius: 5px; }
+
+    /* Synchroscope Canvas */
+    #synchro-canvas { background: #111; border-radius: 50%; border: 4px solid #555; display: block; margin: 0 auto 5px auto; }
+    
+    /* Meltdown screen */
+    #meltdown-screen { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: radial-gradient(circle, #ff0000 0%, #330000 100%); z-index: 999; flex-direction: column; justify-content: center; align-items: center; color: white; text-align: center; font-family: 'Courier New', Courier, monospace; }
+    #meltdown-screen h1 { font-size: 4em; text-shadow: 0 0 20px #fff; animation: flashAnim 0.5s infinite; }
+</style>
+</head>
+<body>
+
+<div id="top-bar">
+    <div>
+        <div class="label" style="color:#aaa;">Score / Points</div>
+        <div id="points-display" style="font-size:1.5em; font-weight:bold; color:#ffd700;">0</div>
+    </div>
+    <div>
+        <div class="label" style="color:#aaa;">Power Demand Order</div>
+        <div id="demand-display" style="font-size:1.5em; font-weight:bold; color:#0f0;">Awaiting...</div>
+    </div>
+    <div>
+        <div class="label" style="color:#aaa;">Shift Timer</div>
+        <div id="timer-display" style="font-size:1.5em; font-weight:bold; color:#fff;">10:00</div>
+    </div>
+    <div>
+        <button class="top-btn" onclick="startGame()" id="start-btn">START SHIFT</button>
+        <button class="top-btn" onclick="toggleModal('shop-modal')">SHOP</button>
+        <button class="top-btn" onclick="toggleModal('manual-modal')">MANUAL</button>
+    </div>
+</div>
+
+<div id="control-room">
+    <div class="panel">
+        <div class="panel-title">MAIN REACTOR CONTROLS</div>
+        <div class="instrument-group">
+            <span class="label">Control Rod Insertion (%)</span>
+            <div class="display" id="disp-rods">100.0</div>
+            <div style="margin-top:5px; display:flex; gap:5px;">
+                <button onclick="moveRods(-1)" id="btn-wd">WITHDRAW (-)</button>
+                <button onclick="moveRods(1)" id="btn-in">INSERT (+)</button>
+            </div>
+            <button id="btn-rod-mode" onclick="toggleRodMode()" style="width:100%; margin-top:5px;">MODE: FINE (5%)</button>
+        </div>
+        <div class="instrument-group">
+            <span class="label">Core Temperature (°C)</span>
+            <div class="display" id="disp-temp">20.0</div>
+        </div>
+        <div class="instrument-group">
+            <span class="label">Steam Pressure (PSI)</span>
+            <div class="display" id="disp-steam">0.0</div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-title">FEEDWATER SYSTEM</div>
+        <div class="annunciator-grid">
+            <div class="annunciator" id="ann-fw-offline">OFFLINE</div>
+            <div class="annunciator" id="ann-fw-runup">RUN UP</div>
+            <div class="annunciator" id="ann-fw-online">ONLINE</div>
+            <div class="annunciator" id="ann-fw-high">INFLOW HIGH</div>
+            <div class="annunciator" id="ann-fw-low">INFLOW LOW</div>
+        </div>
+        <div class="instrument-group">
+            <button onclick="toggleFwPump(1)">TOGGLE PUMP 1</button>
+            <button onclick="toggleFwPump(2)">TOGGLE PUMP 2</button>
+        </div>
+        <div class="instrument-group">
+            <span class="label" id="lbl-fw-valve">Feedwater Valve: 0%</span>
+            <input type="range" id="input-fw-valve" min="0" max="100" value="0" oninput="updateFwValve(this.value)">
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-title">PRIMARY COOLANT</div>
+        <div class="annunciator-grid">
+            <div class="annunciator" id="ann-cool-offline">PUMP OFFLINE</div>
+            <div class="annunciator" id="ann-cool-online">PUMP ONLINE</div>
+            <div class="annunciator" id="ann-cool-closed">VALVE CLOSED</div>
+            <div class="annunciator" id="ann-cool-open">VALVE OPEN</div>
+        </div>
+        <div class="instrument-group">
+            <button onclick="toggleCoolantPump()">TOGGLE PUMP</button>
+            <button onclick="toggleCoolantValve()">TOGGLE VALVE</button>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-title">TURBINE & GENERATOR</div>
+        <div class="annunciator-grid">
+            <div class="annunciator" id="ann-turb-unsynced">UNSYNCED</div>
+            <div class="annunciator" id="ann-turb-synced">SYNCED</div>
+            <div class="annunciator" id="ann-turb-low">INLET LOW</div>
+            <div class="annunciator" id="ann-turb-trip">TRIPPED</div>
+        </div>
+        <div class="instrument-group">
+            <span class="label">Turbine (RPM)</span>
+            <div class="display" id="disp-rpm">0</div>
+        </div>
+        <div class="instrument-group">
+            <span class="label">Turbine Inlet Valve (%)</span>
+            <div class="display" id="disp-inlet">0</div>
+            <button onclick="adjustInlet(-5)">-5%</button>
+            <button onclick="adjustInlet(5)">+5%</button>
+            <button onclick="setInlet(0)">CLOSE</button>
+        </div>
+        <div class="instrument-group" style="text-align:center; border: 2px solid #555; padding: 5px;">
+            <span class="label">Synchroscope</span>
+            <canvas id="synchro-canvas" width="100" height="100"></canvas>
+            <button onclick="syncGrid()" id="btn-breaker" style="width:100%; padding:10px;">BREAKER A-1 (SYNC)</button>
+        </div>
+        <div class="instrument-group">
+            <span class="label">Power Output (MW)</span>
+            <div class="display" id="disp-power">0.0</div>
+        </div>
+    </div>
+
+    <div class="panel" style="grid-row: span 2;">
+        <div class="panel-title">MASTER ANNUNCIATORS</div>
+        <div style="display:flex; flex-direction:column; gap:10px; margin-bottom: 15px;">
+            <div class="annunciator" id="ann-mast-offline">REACTOR OFFLINE</div>
+            <div class="annunciator" id="ann-mast-online">REACTOR ONLINE</div>
+            <div class="annunciator" id="ann-mast-scram">SCRAM</div>
+            <div class="annunciator" id="ann-mast-shut">SHUTDOWN</div>
+            <div class="annunciator" id="ann-mast-rodlow">ROD INSERTION LOW</div>
+            <div class="annunciator" id="ann-mast-rodin">RODS ALL IN</div>
+        </div>
+        <button onclick="ackAlarms()" style="width:100%; padding: 10px; margin-bottom:5px;">MASTER ACKNOWLEDGE</button>
+        <button onclick="silenceAlarms()" style="width:100%; padding: 10px;">MASTER SILENCE</button>
+    </div>
+
+    <div class="panel">
+        <div class="panel-title">EMERGENCY SYSTEMS</div>
+        <div class="instrument-group" style="background:#522;">
+            <span class="label" style="color:#faa;">AUTO-SCRAM SYSTEM</span>
+            <button onclick="toggleAutoScram()" id="btn-autoscram" style="width:100%; padding:10px; background:#0a0; color:#fff;">ENABLED (1.0x PTS)</button>
+            <small style="color:#ccc; display:block; margin-top:5px;">Trips rods at 1200°C. Disable for 1.5x score, but beware of meltdowns!</small>
+        </div>
+        <div class="instrument-group">
+            <span class="label">Pressure Relief Valves</span>
+            <button onclick="activateRelief(1)" id="btn-relief-1" style="width:100%; margin-bottom:5px; padding:15px; background:#a33;">OPEN RELIEF VALVE 1</button>
+            <button onclick="activateRelief(2)" id="btn-relief-2" style="width:100%; padding:15px; background:#a33;">OPEN RELIEF VALVE 2</button>
+        </div>
+    </div>
+</div>
+
+<div id="manual-modal" class="modal">
+    <div class="modal-content">
+        <span class="close-btn" onclick="toggleModal('manual-modal')">&times;</span>
+        <h2>Operating Manual & Tutorial</h2>
+        <ol>
+            <li><strong>Coolant:</strong> Turn on Pump and Open Valve. Core melts if heated without coolant!</li>
+            <li><strong>Feedwater:</strong> Turn on pumps and open valve to generate steam.</li>
+            <li><strong>Start Reactor:</strong> Withdraw control rods. Keep an eye on Temperature and Decay Heat. Even after re-inserting rods, the core will stay hot and need active cooling!</li>
+            <li><strong>Turbine Limits:</strong> Do NOT feed too much steam at once. If steam flow into the turbine exceeds 200, the turbine will <strong>overstress and trip</strong>. Control your inlet valve carefully based on boiler pressure.</li>
+            <li><strong>Synchroscope & Breaker:</strong> The needle spins based on Turbine RPM vs Grid (3000 RPM). Near 3000 RPM, the needle slows. When RPM is 2970-3030 AND the needle is near 12 o'clock, press BREAKER A-1. Missing the window trips the turbine! Once synced, RPM locks in place.</li>
+            <li><strong>Auto-Scram:</strong> Turn off on the Emergency Panel for a 1.5x score multiplier. If core temp reaches 2200°C, a <strong>Meltdown</strong> occurs and ends the game.</li>
+        </ol>
+    </div>
+</div>
+
+<div id="shop-modal" class="modal">
+    <div class="modal-content">
+        <span class="close-btn" onclick="toggleModal('shop-modal')">&times;</span>
+        <h2>Equipment Shop</h2>
+        <div class="shop-item"><div><strong>Auto-Syncer</strong><br><small>Automatically syncs BREAKER A-1 when RPM is perfect.</small></div><button onclick="buyShopItem('autoSync', 5000)">BUY (5000 Pts)</button></div>
+        <div class="shop-item"><div><strong>Advanced Impellers</strong><br><small>Increases base cooling efficiency by 20%.</small></div><button onclick="buyShopItem('impellers', 2500)">BUY (2500 Pts)</button></div>
+        <div class="shop-item"><div><strong>Fast Relief Valves</strong><br><small>Reduces Relief Valve cooldown from 90s to 45s.</small></div><button onclick="buyShopItem('relief', 3000)">BUY (3000 Pts)</button></div>
+    </div>
+</div>
+
+<div id="end-modal" class="modal">
+    <div class="modal-content" style="text-align: center;">
+        <h2>Shift Complete Run-down</h2>
+        <p id="end-stats">Calculating shift data...</p>
+        <canvas id="shiftGraph" class="graph-canvas"></canvas>
+        <p style="font-size: 0.8em; color: #aaa;">Graph: <span style="color:red;">Temp</span> | <span style="color:yellow;">Output MW</span> | <span style="color:lime;">Demand</span></p>
+        <button class="top-btn" onclick="location.reload()" style="margin-top: 15px;">PLAY AGAIN</button>
+    </div>
+</div>
+
+<div id="meltdown-screen">
+    <h1>☢️ CRITICAL FAILURE ☢️</h1>
+    <h2>CORE MELTDOWN DETECTED (TEMP > 2200°C)</h2>
+    <p>Shift Terminated. Evacuation Initiated.</p>
+    <button class="top-btn" onclick="location.reload()" style="margin-top: 20px;">RESTART SIMULATION</button>
+</div>
+
+<script>
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    let actx;
+    function playBeep(freq = 800, type = 'square', dur = 0.5, vol = 0.1) {
+        if (!actx) actx = new AudioContext();
+        if (actx.state === 'suspended') actx.resume();
+        const osc = actx.createOscillator(); const gain = actx.createGain();
+        osc.type = type; osc.frequency.setValueAtTime(freq, actx.currentTime);
+        gain.gain.setValueAtTime(vol, actx.currentTime);
+        osc.connect(gain); gain.connect(actx.destination);
+        osc.start(); osc.stop(actx.currentTime + dur);
+    }
+
+    const S = {
+        shiftStarted: false, timerActive: false, timerSecs: 600, negativeTimer: false,
+        points: 0, demandTimer: 0, currentDemand: 0,
+        
+        rods: 100, rodModeFine: true, temp: 20, decayHeat: 0, steam: 0,
+        
+        fwPump1: { on: false, runup: 0 }, fwPump2: { on: false, runup: 0 }, fwValve: 0,
+        coolPump: { on: false, runup: 0 }, coolValveOpen: false,
+        
+        inlet: 0, rpm: 0, synced: false, power: 0, synchroAngle: 0, turbineTripped: false, tripCooldown: 0,
+        
+        relief1: { active: 0, cd: 0 }, relief2: { active: 0, cd: 0 },
+        autoScram: true, meltdown: false,
+        
+        alarmsSilenced: false, shop: { autoSync: false, impellers: false, relief: false },
+        history: { temp: [], power: [], demand: [] }, tickCount: 0
+    };
+
+    const el = id => document.getElementById(id);
+    const ann = (id, state, flash=false) => {
+        const e = el(id); if(!e) return;
+        e.className = 'annunciator';
+        if(state) e.classList.add('on');
+        if(flash) e.classList.add('flash');
+    };
+
+    function toggleRodMode() { S.rodModeFine = !S.rodModeFine; el('btn-rod-mode').innerText = S.rodModeFine ? "MODE: FINE (5%)" : "MODE: COARSE (15%)"; }
+    function moveRods(dir) {
+        if (S.meltdown || S.autoScram && S.temp >= 1200) return;
+        if (!S.timerActive && S.shiftStarted) S.timerActive = true;
+        const amt = S.rodModeFine ? 5 : 15;
+        S.rods = Math.max(0, Math.min(100, S.rods + (amt * dir)));
+    }
+    function toggleAutoScram() {
+        S.autoScram = !S.autoScram;
+        const btn = el('btn-autoscram');
+        btn.style.background = S.autoScram ? "#0a0" : "#a00";
+        btn.innerText = S.autoScram ? "ENABLED (1.0x PTS)" : "DISABLED (1.5x PTS)";
+    }
+    function toggleFwPump(num) {
+        const p = num === 1 ? S.fwPump1 : S.fwPump2;
+        if (p.on || p.runup > 0) { p.on = false; p.runup = 0; } else { p.runup = 10; }
+    }
+    function updateFwValve(val) { S.fwValve = parseInt(val); el('lbl-fw-valve').innerText = `Feedwater Valve: ${S.fwValve}%`; }
+    function toggleCoolantPump() {
+        if (S.coolPump.on || S.coolPump.runup > 0) { S.coolPump.on = false; S.coolPump.runup = 0; } else { S.coolPump.runup = 10; }
+    }
+    function toggleCoolantValve() { S.coolValveOpen = !S.coolValveOpen; }
+    
+    function adjustInlet(amt) {
+        if (S.turbineTripped) return;
+        S.inlet = Math.max(0, Math.min(100, S.inlet + amt));
+    }
+    function setInlet(amt) { if (!S.turbineTripped) S.inlet = amt; }
+
+    function tripTurbine(reason) {
+        S.turbineTripped = true; S.synced = false; S.inlet = 0; S.tripCooldown = 5;
+        playBeep(200, 'sawtooth', 1.5, 0.3);
+        alert(`TURBINE TRIPPED: ${reason}!\nInlet valve automatically closed.`);
+    }
+
+    function syncGrid() {
+        if (S.turbineTripped) return;
+        // Tight window
+        if (S.rpm >= 2970 && S.rpm <= 3030) {
+            S.synced = true;
+            S.synchroAngle = 0; // Lock needle to 12 o'clock
+            playBeep(1200, 'sine', 0.5);
+            let mult = S.autoScram ? 1.0 : 1.5;
+            S.points += Math.floor(500 * mult); 
+            updatePoints();
+        } else {
+            tripTurbine("SYNC FAILED (BAD RPM)");
+        }
+    }
+
+    function activateRelief(num) {
+        const r = num === 1 ? S.relief1 : S.relief2;
+        if (r.cd === 0 && r.active === 0) {
+            r.active = 30; r.cd = S.shop.relief ? 45 : 90;
+            el(`btn-relief-${num}`).style.background = "#555";
+        }
+    }
+    function ackAlarms() { S.alarmsSilenced = true; setTimeout(()=>S.alarmsSilenced=false, 10000); }
+    function silenceAlarms() { S.alarmsSilenced = true; setTimeout(()=>S.alarmsSilenced=false, 30000); }
+    function startGame() { S.shiftStarted = true; S.demandTimer = 0; el('start-btn').disabled = true; el('start-btn').innerText = "SHIFT IN PROGRESS"; }
+    function toggleModal(id) { el(id).style.display = el(id).style.display === 'flex' ? 'none' : 'flex'; }
+    function buyShopItem(item, cost) {
+        if (S.points >= cost && !S.shop[item]) {
+            S.points -= cost; S.shop[item] = true; updatePoints();
+            playBeep(1000, 'sine', 0.3); alert("Purchased!");
+        } else alert("Not enough points or already owned.");
+    }
+    function updatePoints() { el('points-display').innerText = S.points; }
+
+    function drawSynchroscope() {
+        const canvas = el('synchro-canvas');
+        if(!canvas) return;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0,0,100,100);
+        
+        ctx.beginPath(); ctx.arc(50,50,45,0,Math.PI*2);
+        ctx.fillStyle = '#222'; ctx.fill();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+        
+        // Needle logic
+        if (!S.synced) {
+            // Spin based on difference. Fast spin if far from 3000.
+            let diff = S.rpm - 3000;
+            S.synchroAngle += diff * 0.005; 
+        } else {
+            S.synchroAngle = 0; // Locked straight up
+        }
+
+        ctx.save();
+        ctx.translate(50,50);
+        ctx.rotate(S.synchroAngle);
+        ctx.beginPath(); ctx.moveTo(0, 5); ctx.lineTo(0, -35);
+        ctx.strokeStyle = '#0f0'; ctx.lineWidth = 3; ctx.stroke();
+        ctx.beginPath(); ctx.arc(0,0,4,0,Math.PI*2); ctx.fillStyle = '#fff'; ctx.fill();
+        ctx.restore();
+    }
+
+    // --- Main Logic Loop (30 FPS for smooth UI, 1s for physics ticks) ---
+    let frameCounter = 0;
+    setInterval(() => {
+        if(S.meltdown) return;
+        frameCounter++;
+        
+        // Physics tick every 30 frames (~1 sec)
+        if (frameCounter % 30 === 0) {
+            S.tickCount++;
+            
+            if (S.timerActive) {
+                if (S.timerSecs > 0) {
+                    S.timerSecs--;
+                    let m = Math.floor(S.timerSecs / 60); let s = S.timerSecs % 60;
+                    el('timer-display').innerText = `${m}:${s.toString().padStart(2,'0')}`;
+                    if (S.timerSecs === 0) checkShiftEnd();
+                } else if (S.negativeTimer) {
+                    S.timerSecs--; 
+                    let m = Math.floor(Math.abs(S.timerSecs) / 60); let s = Math.abs(S.timerSecs) % 60;
+                    el('timer-display').innerText = `-${m}:${s.toString().padStart(2,'0')}`;
+                    el('timer-display').style.color = "red";
+                    if (Math.abs(S.timerSecs) % 30 === 0) { S.points = Math.max(0, S.points - 100); updatePoints(); playBeep(150, 'sawtooth', 0.5); }
+                    checkShiftEnd(); 
+                }
+            }
+
+            if (S.shiftStarted) {
+                if (S.demandTimer <= 0) {
+                    S.currentDemand = Math.floor(Math.random() * 400) + 50; 
+                    S.demandTimer = 60; 
+                }
+                S.demandTimer--;
+                el('demand-display').innerText = `${S.currentDemand} MW (${S.demandTimer}s)`;
+                
+                if (S.synced && Math.abs(S.power - S.currentDemand) < 20) {
+                    if (S.tickCount % 5 === 0) { 
+                        let mult = S.autoScram ? 1.0 : 1.5;
+                        S.points += Math.floor(50 * mult); 
+                        updatePoints(); 
+                    }
+                }
+            }
+
+            // Spooling & Timers
+            if (S.fwPump1.runup > 0) { S.fwPump1.runup--; if(S.fwPump1.runup===0) S.fwPump1.on = true; }
+            if (S.fwPump2.runup > 0) { S.fwPump2.runup--; if(S.fwPump2.runup===0) S.fwPump2.on = true; }
+            if (S.coolPump.runup > 0) { S.coolPump.runup--; if(S.coolPump.runup===0) S.coolPump.on = true; }
+            if (S.tripCooldown > 0) { S.tripCooldown--; if(S.tripCooldown===0) S.turbineTripped = false; }
+            
+            if(S.relief1.active > 0) S.relief1.active--; else if (S.relief1.cd > 0) { S.relief1.cd--; if(S.relief1.cd===0) el('btn-relief-1').style.background = "#a33"; }
+            if(S.relief2.active > 0) S.relief2.active--; else if (S.relief2.cd > 0) { S.relief2.cd--; if(S.relief2.cd===0) el('btn-relief-2').style.background = "#a33"; }
+
+            // Heat Dynamics with Decay
+            let activeHeat = (100 - S.rods) * 1.5;
+            if (S.rods < 5) activeHeat *= 2;
+            
+            if (activeHeat > 0) S.decayHeat = Math.min(100, S.decayHeat + 0.5);
+            else S.decayHeat = Math.max(0, S.decayHeat - 0.5); 
+            
+            let heatGen = activeHeat + (S.decayHeat * 0.5);
+            
+            let baseCooling = 2;
+            let pumpCooling = (S.coolPump.on && S.coolValveOpen) ? (S.shop.impellers ? 60 : 50) : 0;
+            let fwFlow = (S.fwPump1.on ? 50 : 0) + (S.fwPump2.on ? 50 : 0);
+            let actualFw = (fwFlow * (S.fwValve/100)); 
+            let fwCooling = actualFw * 0.5;
+            let reliefCooling = (S.relief1.active > 0 ? 200 : 0) + (S.relief2.active > 0 ? 200 : 0);
+            
+            S.temp = Math.max(20, S.temp + (heatGen - (baseCooling + pumpCooling + fwCooling + reliefCooling)));
+
+            // Meltdown & SCRAM
+            if (S.temp >= 1200 && S.autoScram && S.rods < 100) { S.rods = 100; playBeep(600, 'square', 1.5); }
+            if (S.temp >= 2200) {
+                S.meltdown = true; S.points = 0; el('meltdown-screen').style.display = "flex";
+                playBeep(100, 'sawtooth', 3, 0.5); return;
+            }
+
+            // Steam & Turbine
+            if (S.temp > 100) S.steam = Math.min(1000, S.steam + ((S.temp - 100) * 0.1 * (actualFw/100 + 0.1)));
+            else S.steam = Math.max(0, S.steam - 5);
+
+            let steamUsage = S.steam * (S.inlet/100);
+            S.steam = Math.max(0, S.steam - steamUsage * 0.5); 
+
+            if (steamUsage > 430 && !S.turbineTripped) tripTurbine("OVERSTRESS (STEAM > 430)");
+
+            if (S.synced) {
+                // Power purely driven by inlet steam while synced
+                S.power = (S.inlet / 100) * S.steam * 2.0; 
+            } else {
+                S.power = 0;
+            }
+
+            if (S.tickCount % 5 === 0) {
+                S.history.temp.push(S.temp); S.history.power.push(S.power); S.history.demand.push(S.currentDemand);
+            }
+            checkAlarms();
+        }
+
+        // --- Smooth Turbine RPM (runs every frame) ---
+        let steamUsageFrame = S.steam * (S.inlet/100);
+        let targetRPM = steamUsageFrame * 20; 
+        
+        if (!S.synced && !S.turbineTripped) {
+            let diff = targetRPM - S.rpm;
+            let rate = 0.05; 
+            // Slow down RPM change near sync window to make it easier to catch
+            if (Math.abs(S.rpm - 3000) < 200) rate = 0.005; 
+            S.rpm += diff * rate;
+        } else if (S.turbineTripped) {
+            S.rpm = Math.max(0, S.rpm - 10); 
+        } // If synced, RPM is locked and does not change.
+
+        if (S.shop.autoSync && !S.synced && !S.turbineTripped && S.rpm >= 2990 && S.rpm <= 3010) syncGrid();
+
+        updateUI();
+        drawSynchroscope();
+
+    }, 1000 / 30); // 30 FPS
+
+    function updateUI() {
+        el('disp-rods').innerText = S.rods.toFixed(1);
+        el('disp-temp').innerText = S.temp.toFixed(1);
+        el('disp-steam').innerText = S.steam.toFixed(1);
+        el('disp-rpm').innerText = Math.floor(S.rpm);
+        el('disp-inlet').innerText = S.inlet;
+        el('disp-power').innerText = S.power.toFixed(1);
+
+        if (S.synced) { el('btn-breaker').innerText = "BREAKER A-1 (LOCKED)"; el('btn-breaker').style.background = "#0a0"; }
+        else { el('btn-breaker').innerText = "BREAKER A-1 (SYNC)"; el('btn-breaker').style.background = "#ccc"; }
+        
+        el('btn-wd').disabled = S.autoScram && S.temp >= 1200;
+    }
+
+    function checkAlarms() {
+        let fwRunning = S.fwPump1.on || S.fwPump2.on;
+        let fwSpooling = S.fwPump1.runup > 0 || S.fwPump2.runup > 0;
+        ann('ann-fw-offline', !fwRunning && !fwSpooling); ann('ann-fw-runup', fwSpooling, fwSpooling);
+        ann('ann-fw-online', fwRunning); ann('ann-fw-high', S.fwValve > 80); ann('ann-fw-low', fwRunning && S.fwValve < 20);
+
+        ann('ann-cool-offline', !S.coolPump.on && S.coolPump.runup === 0); ann('ann-cool-online', S.coolPump.on);
+        ann('ann-cool-closed', !S.coolValveOpen, !S.coolValveOpen); ann('ann-cool-open', S.coolValveOpen);
+        if (!S.coolValveOpen && S.tickCount % 2 === 0 && !S.alarmsSilenced) playBeep(600, 'square', 0.2);
+
+        ann('ann-turb-unsynced', !S.synced && !S.turbineTripped);
+        ann('ann-turb-synced', S.synced);
+        ann('ann-turb-low', S.inlet < 10);
+        ann('ann-turb-trip', S.turbineTripped, S.turbineTripped);
+
+        let tempHigh = S.temp > 800;
+        ann('ann-mast-offline', S.rods === 100);
+        ann('ann-mast-online', S.rods < 100 && !tempHigh);
+        ann('ann-mast-scram', S.temp >= 1200, S.temp >= 1200); 
+        ann('ann-mast-shut', S.rods === 100 && S.temp <= 50);
+        ann('ann-mast-rodlow', S.rods < 20);
+        ann('ann-mast-rodin', S.rods === 100);
+
+        if (tempHigh && !S.alarmsSilenced && S.tickCount % 1 === 0) playBeep(1000, 'square', 0.4);
+    }
+
+    function checkShiftEnd() {
+        if (S.temp <= 25 && S.rods === 100) {
+            S.timerActive = false; S.negativeTimer = false;
+            el('timer-display').style.color = "lime"; el('timer-display').innerText = "SHIFT COMPLETE";
+            showEndReport();
+        } else {
+            if (!S.negativeTimer) {
+                S.negativeTimer = true;
+                alert("SHIFT OVER: Reactor must be shut down (Rods 100%) and cooled below 25°C. Beware of Decay Heat! Overtime penalty active!");
+            }
+        }
+    }
+
+    function showEndReport() {
+        toggleModal('end-modal');
+        el('end-stats').innerHTML = `Shift Complete.<br>Final Score: ${S.points} Points.`;
+        drawGraph();
+    }
+
+    function drawGraph() {
+        const c = el('shiftGraph'); const ctx = c.getContext('2d');
+        c.width = c.parentElement.clientWidth - 40; c.height = 300;
+        ctx.clearRect(0, 0, c.width, c.height);
+        
+        const maxLen = Math.max(S.history.temp.length, 1);
+        const stepX = c.width / maxLen;
+
+        const drawLine = (data, color, scaleMax) => {
+            ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = 2;
+            for(let i=0; i<data.length; i++) {
+                let x = i * stepX; let y = c.height - ((data[i] / scaleMax) * c.height);
+                if (i===0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+        };
+
+        ctx.strokeStyle = "#333";
+        for(let i=0; i<5; i++) { ctx.beginPath(); ctx.moveTo(0, i*(c.height/5)); ctx.lineTo(c.width, i*(c.height/5)); ctx.stroke(); }
+        drawLine(S.history.temp, 'red', 2200); 
+        drawLine(S.history.power, 'yellow', 500); 
+        drawLine(S.history.demand, 'lime', 500); 
+    }
+</script>
+</body>
+</html>
